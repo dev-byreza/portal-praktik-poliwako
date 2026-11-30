@@ -138,11 +138,11 @@ export async function mutateNeon(action: string, payload: any): Promise<any> {
 async function getNeonBootstrapData(forceFresh = false): Promise<any> {
   if (typeof window === 'undefined') return null;
   const now = Date.now();
-  if (!forceFresh && neonBootstrapPromise && (now - lastNeonFetchTime < 10000)) {
+  if (!forceFresh && neonBootstrapPromise && (now - lastNeonFetchTime < 45000)) {
     return neonBootstrapPromise;
   }
   const url = forceFresh ? `/api/data?fresh=true&_ts=${now}` : '/api/data';
-  neonBootstrapPromise = fetch(url, { cache: 'no-store' })
+  neonBootstrapPromise = fetch(url, { cache: forceFresh ? 'no-store' : 'default' })
     .then(async res => {
       if (!res.ok) throw new Error('HTTP ' + res.status);
       lastNeonFetchTime = Date.now();
@@ -165,9 +165,13 @@ const normalizeSessionTokenValue = (token: any): string => {
 };
 
 export class ApiService {
-  static async refreshNeonBootstrapData(): Promise<boolean> {
-    invalidateNeonBootstrapData();
-    const data = await getNeonBootstrapData(true);
+  static async refreshNeonBootstrapData(forceFresh = true): Promise<boolean> {
+    if (forceFresh) {
+      invalidateNeonBootstrapData();
+    } else if (Date.now() - lastNeonFetchTime >= 45000) {
+      neonBootstrapPromise = null;
+    }
+    const data = await getNeonBootstrapData(forceFresh);
     return Boolean(data);
   }
 

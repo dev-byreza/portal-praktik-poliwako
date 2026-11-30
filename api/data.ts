@@ -1,29 +1,50 @@
+import crypto from 'node:crypto';
 import { getDbPool } from './_db.js';
 
 let cachedData: any = null;
+let cachedPayloadJson: string | null = null;
+let cachedEtag: string | null = null;
 let lastCacheTime = 0;
-const CACHE_TTL_MS = 1000; // 1 second in-memory cache to coalesce simultaneous mounts without stale CDN/cross-lambda lag
+const CACHE_TTL_MS = 60_000; // 60 seconds warm cache to drastically reduce Neon egress & CU-hours
 
 export function invalidateDataCache() {
   cachedData = null;
+  cachedPayloadJson = null;
+  cachedEtag = null;
   lastCacheTime = 0;
 }
 
 export default async function handler(req: any, res: any) {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Cache-Control');
-  res.setHeader('Cache-Control', 'no-store, max-age=0');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Cache-Control, If-None-Match');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
   }
 
+  // Time sync probes use HEAD solely for the HTTP Date header; never wake or query Neon for HEAD.
+  if (req.method === 'HEAD') {
+    res.setHeader('Cache-Control', 'no-store, max-age=0');
+    return res.status(200).end();
+  }
+
   const now = Date.now();
   const forceFresh = req.query?.fresh === 'true' || req.headers?.['cache-control'] === 'no-cache';
-  if (!forceFresh && cachedData && now - lastCacheTime < CACHE_TTL_MS) {
+  res.setHeader(
+    'Cache-Control',
+    forceFresh ? 'no-store, max-age=0' : 'private, max-age=30, must-revalidate'
+  );
+
+  if (!forceFresh && cachedPayloadJson && cachedEtag && now - lastCacheTime < CACHE_TTL_MS) {
+    res.setHeader('ETag', cachedEtag);
+    if (req.headers?.['if-none-match'] === cachedEtag) {
+      res.setHeader('X-Cache', 'HIT-304');
+      return res.status(304).end();
+    }
     res.setHeader('X-Cache', 'HIT');
-    return res.status(200).json(cachedData);
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    return res.status(200).send(cachedPayloadJson);
   }
 
   const pool = getDbPool();
@@ -382,11 +403,23 @@ export default async function handler(req: any, res: any) {
       })),
     };
 
-    cachedData = responseData;
-    lastCacheTime = Date.now();
-    res.setHeader('X-Cache', 'MISS');
+    const payloadJson = JSON.stringify(responseData);
+    const etag = `"${crypto.createHash('sha1').update(payloadJson).digest('hex')}"`;
 
-    return res.status(200).json(responseData);
+    cachedData = responseData;
+    cachedPayloadJson = payloadJson;
+    cachedEtag = etag;
+    lastCacheTime = Date.now();
+    res.setHeader('ETag', etag);
+
+    if (!forceFresh && req.headers?.['if-none-match'] === etag) {
+      res.setHeader('X-Cache', 'MISS-304');
+      return res.status(304).end();
+    }
+
+    res.setHeader('X-Cache', 'MISS');
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    return res.status(200).send(payloadJson);
   } catch (error: any) {
     console.error('Neon data error:', error);
     return res.status(500).json({ error: 'Gagal mengambil data dari Neon: ' + error.message });

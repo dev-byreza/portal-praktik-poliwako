@@ -31,6 +31,7 @@ let cachedDriftMs: number = (() => {
 })();
 
 let cachedSource: NetworkTimeInfo['source'] = 'local_fallback';
+let lastAuthoritativeSyncAt = 0;
 let isFetchingPromise: Promise<NetworkTimeInfo> | null = null;
 
 // Convert UTC timestamp or Date to WITA (UTC+8) Date object
@@ -88,6 +89,20 @@ export function getRealtimeWitaDateString(): string {
 
 // Fetch network time from real internet endpoints
 export async function fetchInternetNetworkTime(forceRefresh: boolean = false): Promise<NetworkTimeInfo> {
+  if (!forceRefresh && lastAuthoritativeSyncAt > 0 && (Date.now() - lastAuthoritativeSyncAt) < 5 * 60 * 1000) {
+    const witaDate = getRealtimeWitaDate();
+    return {
+      currentDate: witaDate,
+      dateString: formatWitaDateToYmd(witaDate),
+      timeString: formatWitaTimeToHms(witaDate),
+      formattedFull: formatWitaDateFullIndonesian(witaDate),
+      isOnline: cachedSource !== 'local_fallback',
+      source: cachedSource,
+      driftMs: cachedDriftMs,
+      lastSyncedAt: lastAuthoritativeSyncAt,
+    };
+  }
+
   if (isFetchingPromise && !forceRefresh) {
     return isFetchingPromise;
   }
@@ -187,6 +202,9 @@ export async function fetchInternetNetworkTime(forceRefresh: boolean = false): P
 
     cachedDriftMs = driftMs;
     cachedSource = source;
+    if (source !== 'local_fallback') {
+      lastAuthoritativeSyncAt = clientNow;
+    }
 
     if (typeof window !== 'undefined') {
       try {

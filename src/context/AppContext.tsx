@@ -548,12 +548,12 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     };
 
     // Keep shared period settings, assignments, and instructor submissions
-    // fresh when either portal stays open while another user makes a change.
+    // fresh without bypassing server/browser caches on passive background ticks.
     const refreshLiveData = async () => {
       if (!isLiveBackend || document.visibilityState === 'hidden') return;
       try {
         const unitsFetchRevision = learningUnitRevisionRef.current;
-        await ApiService.refreshNeonBootstrapData();
+        await ApiService.refreshNeonBootstrapData(false);
         const [
           latestPeriods,
           latestParticipants,
@@ -586,19 +586,19 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     let lastFocusRefresh = Date.now();
     const handleWindowFocus = () => {
       const now = Date.now();
-      // Coalesce focus/visibility refetches within 5 seconds so switching
-      // between Instructor & Student portals picks up new assignments fast.
-      if (now - lastFocusRefresh > 5000 && document.visibilityState === 'visible') {
+      // Coalesce focus/visibility refetches to at most once every 2 minutes
+      // to conserve database egress while keeping active sessions synced.
+      if (now - lastFocusRefresh > 120000 && document.visibilityState === 'visible') {
         lastFocusRefresh = now;
         void refreshLiveData();
       }
     };
-    // Refresh berkala setiap 30 detik jika tab aktif menggunakan satu panggilan bootstrap coalesced
+    // Refresh berkala setiap 5 menit jika tab aktif menggunakan cache coalesced
     const refreshTimer = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         void refreshLiveData();
       }
-    }, 30000);
+    }, 300000);
 
     syncBackendData();
     window.addEventListener('focus', handleWindowFocus);
