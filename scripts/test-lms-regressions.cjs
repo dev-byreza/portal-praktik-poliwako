@@ -80,7 +80,7 @@ assert.equal(normalizeGoogleDriveFolderUrl('https://drive.google.com/file/d/Abc_
 assert.equal(normalizeGoogleDriveFolderUrl('https://drive.google.com/drive/folders/poliwako-demo'), null, 'Placeholder folders must not be used as submission targets');
 const finalProjectCardSource = fs.readFileSync(path.join(root, 'src/components/student/StudentFinalProjectCard.tsx'), 'utf8');
 assert.match(finalProjectCardSource, /periods\.find\(item => item\.id === studentSession\?\.periodId\)/, 'Students must get the folder from their server-backed active period');
-assert.match(finalProjectCardSource, /await confirmFinalProject\(\)/, 'Final project confirmation must not accept a student-provided replacement URL');
+assert.match(finalProjectCardSource, /await uploadSubmissionFile\(selectedFile,[\s\S]*?const fileUrl = uploadRes\.publicUrl \|\| uploadRes\.driveUrl \|\| driveFolderUrl \|\| '';[\s\S]*?await confirmFinalProject\(fileUrl\)/, 'Final project confirmation must use the system-uploaded Drive URL, not a student-provided link');
 assert.doesNotMatch(finalProjectCardSource, /type="url"/, 'Students must not submit a different Drive link');
 const gradingWorkspaceSource = fs.readFileSync(path.join(root, 'src/components/instructor/GradingWorkspace.tsx'), 'utf8');
 assert.equal((gradingWorkspaceSource.match(/step=\{0\.01\}/g) || []).length, 5, 'All fixed and configurable numeric grading fields must accept hundredths');
