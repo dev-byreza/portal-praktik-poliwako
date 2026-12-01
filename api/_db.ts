@@ -1,15 +1,19 @@
 import pg from 'pg';
 
-const connectionString =
-  process.env.DATABASE_URL ||
-  'postgresql://neondb_owner:npg_7yzdZokMS8gw@ep-quiet-lab-b39rfs7j-pooler.c-4.ap-southeast-1.aws.neon.tech/neondb?sslmode=require';
-
 let pool: pg.Pool | null = null;
+
+function resolveConnectionString(): string {
+  const conn = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+  if (!conn) {
+    throw new Error('DATABASE_URL environment variable is not configured.');
+  }
+  return conn;
+}
 
 export function getDbPool(): pg.Pool {
   if (!pool) {
     pool = new pg.Pool({
-      connectionString,
+      connectionString: resolveConnectionString(),
       ssl: { rejectUnauthorized: false },
       max: 10,
       idleTimeoutMillis: 15000,

@@ -6,6 +6,11 @@ function neonApiPlugin() {
     server.middlewares.use(async (req: any, res: any, next: any) => {
       if (!req.url?.startsWith('/api/')) return next();
 
+      if (!req.query) {
+        const parsed = new URL(req.url, 'http://localhost');
+        req.query = Object.fromEntries(parsed.searchParams.entries());
+      }
+
       let body = {};
       if (req.method === 'POST') {
         const buffers = [];
@@ -25,6 +30,22 @@ function neonApiPlugin() {
         res.end(JSON.stringify(data));
         return customRes;
       };
+      customRes.send = (payload: any) => {
+        if (!res.getHeader('Content-Type')) {
+          res.setHeader(
+            'Content-Type',
+            typeof payload === 'string' && payload.trimStart().startsWith('{')
+              ? 'application/json'
+              : 'text/plain; charset=utf-8'
+          );
+        }
+        res.end(typeof payload === 'string' ? payload : JSON.stringify(payload));
+        return customRes;
+      };
+
+      if (typeof server.ssrLoadModule !== 'function') {
+        return next();
+      }
 
       try {
         if (req.url.startsWith('/api/auth')) {
@@ -70,6 +91,18 @@ function neonApiPlugin() {
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
 
+  // Expose server-side Neon & Drive env vars to Vite SSR API handlers in dev mode
+  for (const [key, val] of Object.entries(env)) {
+    if (val && process.env[key] === undefined) {
+      process.env[key] = val;
+    }
+  }
+
+  const neonAuthTarget =
+    env.NEON_AUTH_BASE_URL ||
+    env.VITE_NEON_AUTH_URL ||
+    'https://ep-polished-paper-bi4u72sl.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth';
+
   return {
     plugins: [react(), neonApiPlugin()],
     // The local .env currently stores the publishable key without VITE_.
@@ -84,7 +117,7 @@ export default defineConfig(({ mode }) => {
       host: true,
       proxy: {
         '/api/auth': {
-          target: 'https://ep-quiet-lab-b39rfs7j.neonauth.c-4.ap-southeast-1.aws.neon.tech/neondb/auth',
+          target: neonAuthTarget,
           changeOrigin: true,
           rewrite: (path) => path.replace(/^\/api\/auth/, ''),
           secure: true,

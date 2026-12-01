@@ -10,6 +10,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@neon/config": "^1.14.10",
+    "@neon/env": "^2.1.13",
     "@neon/neon-js": "^0.10.2",
     "@supabase/server": "^1.5.3",
     "@supabase/supabase-js": "^2.115.0",

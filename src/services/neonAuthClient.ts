@@ -1,6 +1,5 @@
 // Neon Managed Better Auth Client
 // Direct integration with Neon Auth (Better Auth) for Google OAuth and Session Management
-// Target: https://ep-quiet-lab-b39rfs7j.neonauth.c-4.ap-southeast-1.aws.neon.tech/neondb/auth
 
 const NEON_AUTH_URL =
   import.meta.env.VITE_NEON_AUTH_URL || '/api/auth';

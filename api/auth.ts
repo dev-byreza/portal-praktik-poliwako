@@ -1,5 +1,17 @@
-const NEON_AUTH_BASE = 'https://ep-quiet-lab-b39rfs7j.neonauth.c-4.ap-southeast-1.aws.neon.tech/neondb/auth';
-const NEON_AUTH_HOST = 'ep-quiet-lab-b39rfs7j.neonauth.c-4.ap-southeast-1.aws.neon.tech';
+function getNeonAuthConfig(): { baseUrl: string; host: string } {
+  const baseUrl = (
+    process.env.NEON_AUTH_BASE_URL ||
+    process.env.VITE_NEON_AUTH_URL ||
+    ''
+  ).replace(/\/+$/, '');
+  if (!baseUrl) {
+    throw new Error('NEON_AUTH_BASE_URL environment variable is not configured.');
+  }
+  return {
+    baseUrl,
+    host: new URL(baseUrl).host,
+  };
+}
 
 export default async function handler(req: any, res: any) {
   // CORS & Methods
@@ -13,6 +25,8 @@ export default async function handler(req: any, res: any) {
   }
 
   try {
+    const { baseUrl: neonAuthBase, host: neonAuthHost } = getNeonAuthConfig();
+
     // Extract subpath and all query parameters
     let subpath = '';
     const parsedUrl = new URL(req.url || '', 'http://localhost');
@@ -28,7 +42,7 @@ export default async function handler(req: any, res: any) {
       subpath += (subpath.includes('?') ? '&' : '?') + remainingQuery;
     }
 
-    const targetUrl = `${NEON_AUTH_BASE}${subpath}`;
+    const targetUrl = `${neonAuthBase}${subpath}`;
 
     // Prepare headers
     const forwardHeaders: Record<string, string> = {};
@@ -36,13 +50,13 @@ export default async function handler(req: any, res: any) {
       if (!value) continue;
       const lower = key.toLowerCase();
       if (lower === 'host' || lower === 'x-forwarded-host') {
-        forwardHeaders[lower] = NEON_AUTH_HOST;
+        forwardHeaders[lower] = neonAuthHost;
       } else if (lower !== 'content-length') {
         forwardHeaders[lower] = String(value);
       }
     }
-    forwardHeaders['host'] = NEON_AUTH_HOST;
-    forwardHeaders['x-forwarded-host'] = NEON_AUTH_HOST;
+    forwardHeaders['host'] = neonAuthHost;
+    forwardHeaders['x-forwarded-host'] = neonAuthHost;
 
     // Prepare body
     let body: any = undefined;
